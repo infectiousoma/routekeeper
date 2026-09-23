@@ -216,7 +216,10 @@ install_systemd_service(){
   fi
 
   # System unit (runs as root): the scripts need root, and a user unit can't answer a sudo prompt
-  sudo cp "$svc_src" "$svc_dst"
+  # The shipped unit hardcodes /home/infectious/routekeeper; rewrite to this clone + user home
+  sed -e "s|/home/infectious/routekeeper|$REPO_DIR|g" \
+      -e "s|^Environment=HOME=.*|Environment=HOME=$HOME|" \
+      "$svc_src" | sudo tee "$svc_dst" >/dev/null
   sudo systemctl daemon-reload
   sudo systemctl enable proxy-primer.service
   say "[ok] proxy-primer.service installed and enabled for boot auto-start"
