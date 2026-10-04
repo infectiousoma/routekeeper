@@ -169,7 +169,7 @@ Names are configurable via `IPSET_V4_NFX`, `IPSET_V4_SORA`, `IPSET_V4_XF` (and t
 
 `proxy-on.sh` does the following in order:
 
-1. Saves firewall baseline (write-once: `~/.proxy-firewall-baseline/`)
+1. Saves firewall baseline (write-once: `.state/`)
 2. Cleans stale nft rules referencing old ipset names
 3. **Creates ipsets** (before dnsmasq starts — critical ordering)
 4. **Generates `dnsmasq/dnsmasq.conf`** from `config.env` (`DNSIP_LOOP`, `DNSIP_BRIDGE`, `LAN_DNS`)
@@ -180,7 +180,7 @@ Names are configurable via `IPSET_V4_NFX`, `IPSET_V4_SORA`, `IPSET_V4_XF` (and t
 9. Prints entry counts for all sets; aborts if the first ipset is still empty
 10. Starts redsocks container
 11. Installs iptables rules (NAT REDIRECT + QUIC block + IPv6 REJECT)
-12. Writes the `enabled` marker (`~/.proxy-firewall-baseline/enabled`) that `proxy-watch.sh` checks
+12. Writes the `enabled` marker (`.state/enabled`) that `proxy-watch.sh` checks
 13. Runs a Dante connectivity test
 
 `proxy-on.sh` and `proxy-off.sh` share a lock, so they never run concurrently. `proxy-on.sh --if-enabled` does nothing unless the marker exists (used by the watchdog).
@@ -269,18 +269,18 @@ Do **not** add `filter-aaaa` to dnsmasq.conf — it strips AAAA records globally
 
 ## Managing the firewall baseline
 
-The first time `proxy-on.sh` runs, it saves your current firewall to:
+The first time `proxy-on.sh` runs, it saves your current firewall under `.state/` in the repo (override with `BASELINE_DIR` in `config.env`):
 ```
-~/.proxy-firewall-baseline/iptables.v4
-~/.proxy-firewall-baseline/ip6tables.v6
-~/.proxy-firewall-baseline/ipset.save
+.state/iptables.v4
+.state/ip6tables.v6
+.state/ipset.save
 ```
 
-`proxy-off.sh` restores from these. The snapshots are **write-once** — if you change your normal firewall later, re-save manually:
+`proxy-off.sh` restores from these. The snapshots are **write-once** — if you change your normal firewall later, re-save manually from the repo root:
 ```bash
-sudo iptables-save  > ~/.proxy-firewall-baseline/iptables.v4
-sudo ip6tables-save > ~/.proxy-firewall-baseline/ip6tables.v6
-sudo ipset save     > ~/.proxy-firewall-baseline/ipset.save
+sudo iptables-save  > .state/iptables.v4
+sudo ip6tables-save > .state/ip6tables.v6
+sudo ipset save     > .state/ipset.save
 ```
 
 ---
@@ -288,16 +288,14 @@ sudo ipset save     > ~/.proxy-firewall-baseline/ipset.save
 ## Auto-start on boot (optional)
 
 ```bash
-sudo cp ~/routekeeper/proxy-primer.service /etc/systemd/system/
-sudo systemctl daemon-reload
-sudo systemctl enable proxy-primer.service
+scripts/client-setup.sh --install-units   # installs + enables proxy-primer and proxy-watch
 
 # If you installed the earlier user-level version, remove it:
 systemctl --user disable proxy-primer.service
 rm ~/.config/systemd/user/proxy-primer.service
 ```
 
-Runs as a **system** service under root (the scripts need root for iptables/ipset/docker, and a user service can't answer a sudo password prompt). The unit assumes the repo is at `/home/infectious/routekeeper`; edit `HOME=`, `ExecStart=` and `ExecStop=` in `proxy-primer.service` if your username or clone location differs.
+Runs as a **system** service under root (the scripts need root for iptables/ipset/docker, and a user service can't answer a sudo password prompt). The unit files in the repo are templates: the installer replaces `@REPO_DIR@` with wherever you cloned the repo. No username or home directory is baked in — the scripts find `config.env` and `.state/` relative to their own location. Re-run `--install-units` if you move the clone.
 
 ---
 
@@ -305,14 +303,12 @@ Runs as a **system** service under root (the scripts need root for iptables/ipse
 
 `proxy-watch.sh` probes `DANTE_IP:DANTE_PORT`. When the link comes back after an outage — and every `WATCH_RECONCILE_EVERY` seconds while it is up — it checks that dnsmasq, redsocks, the ipsets, the iptables rules (or gateway route) and the `$IFACE` DNS setting are still in place. Only if something drifted (typically the `$IFACE` DNS reset by a WiFi reconnect, or a missing `wg0` default route in gateway mode) does it re-run `proxy-on.sh`. It stays idle while the proxy is disabled, so `proxy-off.sh` is never undone.
 
-Runs as a **system** service under root — the scripts need root for iptables/ipset/docker, and a user service can't answer a sudo password prompt. The unit assumes the repo is at `/home/infectious/routekeeper`; edit `HOME=` and `ExecStart=` in `proxy-watch.service` if your username differs. If the proxy was enabled before you added the watcher, run `proxy-on.sh` once so it writes the `enabled` marker.
+Runs as a **system** service under root — the scripts need root for iptables/ipset/docker, and a user service can't answer a sudo password prompt. It is installed alongside `proxy-primer` by `scripts/client-setup.sh --install-units` (see above). If the proxy was enabled before you added the watcher, run `proxy-on.sh` once so it writes the `enabled` marker.
 
 ```bash
-sudo cp ~/routekeeper/proxy-watch.service /etc/systemd/system/
-sudo systemctl daemon-reload
-sudo systemctl enable --now proxy-watch.service
+scripts/client-setup.sh --install-units      # if not installed yet
 sudo journalctl -u proxy-watch -f          # follow
-sudo ~/routekeeper/scripts/proxy-watch.sh --once   # one manual check + repair
+sudo scripts/proxy-watch.sh --once           # one manual check + repair
 
 # If you installed the earlier user-level version, remove it:
 systemctl --user disable --now proxy-watch.service

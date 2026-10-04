@@ -59,9 +59,9 @@ All runtime-configurable values are in **`config.env`** (copied from `config.env
 | `BLOCK_QUIC` | `true` | Block UDP/443 to force TCP fallback through redsocks |
 | `SELF_DNS` | `true` | Point `$IFACE` DNS to local dnsmasq on proxy-on |
 | `RESTORE_ON_OFF` | `true` | Restore firewall baseline on proxy-off |
-| `BASELINE_DIR` | `~/.proxy-firewall-baseline` | Where firewall snapshots are saved |
-| `DNSMASQ_DIR` | `~/proxy/dnsmasq` | Path to dnsmasq compose directory |
-| `REDSOCKS_DIR` | `~/proxy/redsocks` | Path to redsocks compose directory |
+| `BASELINE_DIR` | `<repo>/.state` | Firewall snapshots, enabled marker, lock dir (gitignored). Set by scripts before sourcing config.env — never derived from `$HOME` |
+| `DNSMASQ_DIR` | `<repo>/dnsmasq` | Path to dnsmasq compose directory |
+| `REDSOCKS_DIR` | `<repo>/redsocks` | Path to redsocks compose directory |
 | `PRIME_TRIES` | `6` | DNS priming retry count at startup |
 | `DOMAINS_NFX` | _(your domains)_ | Domains for service group 1 (primed + ipset-tagged) |
 | `DOMAINS_SORA` | _(your domains)_ | Domains for service group 2 |
@@ -112,8 +112,8 @@ Groups are auto-discovered at runtime: any `DOMAINS_FOO` with matching `IPSET_V4
 | `README.md` | User-facing setup and usage documentation |
 | `config.env.example` | **Template** — copy to `config.env` and fill in values |
 | `config.env` | **Single source of truth for all runtime config** (gitignored) |
-| `proxy-primer.service` | Optional **system** unit (`/etc/systemd/system`, `User=root`, `HOME=/home/infectious`) for boot auto-start: runs `proxy-on.sh` / `proxy-off.sh` |
-| `proxy-watch.service` | Optional **system** unit (`/etc/systemd/system`, `User=root`, `HOME=/home/infectious`) running `scripts/proxy-watch.sh` |
+| `proxy-primer.service` | Optional **system** unit template (`User=root`, `@REPO_DIR@` placeholder) for boot auto-start: runs `proxy-on.sh` / `proxy-off.sh` |
+| `proxy-watch.service` | Optional **system** unit template (`User=root`, `@REPO_DIR@` placeholder) running `scripts/proxy-watch.sh` |
 | `CLAUDE.md` | This file — architecture reference for AI-assisted development |
 
 ### `scripts/`
@@ -164,17 +164,17 @@ proxy-on.sh
   |-- creates: kernel ipsets (6 sets — 2 per service group)
   |-- modifies: iptables (nat OUTPUT REDIRECT + filter OUTPUT REJECT for QUIC/IPv6)
   |-- modifies: host DNS via detect_dns_backend() → resolvectl | nmcli | /etc/resolv.conf
-  |-- saves: ~/.proxy-firewall-baseline/ (first run only)
-  |-- locks: ~/.proxy-firewall-baseline/ directory (flock, shared with proxy-off.sh)
-  |-- writes: ~/.proxy-firewall-baseline/enabled (marker, after rules installed)
+  |-- saves: $BASELINE_DIR/ (first run only)
+  |-- locks: $BASELINE_DIR/ directory (flock, shared with proxy-off.sh)
+  |-- writes: $BASELINE_DIR/enabled (marker, after rules installed)
   |-- flag: --if-enabled  (exit 0 unless marker exists; used by proxy-watch.sh)
 
 proxy-off.sh
   |-- sources: config.env
-  |-- locks: ~/.proxy-firewall-baseline/ (flock); removes: enabled marker (first, so the watcher stops repairing)
+  |-- locks: $BASELINE_DIR/ (flock); removes: enabled marker (first, so the watcher stops repairing)
   |-- removes: iptables rules (all 3 service groups, v4 + v6)
-  |-- restores: ~/.proxy-firewall-baseline/ (iptables + ipset)
-  |-- restores: host DNS via backend saved in ~/.proxy-firewall-baseline/dns.backend
+  |-- restores: $BASELINE_DIR/ (iptables + ipset)
+  |-- restores: host DNS via backend saved in $BASELINE_DIR/dns.backend
   |-- destroys: kernel ipsets (all 6)
   |-- stops: redsocks container (dnsmasq stays up — DNS continues to work)
 
@@ -202,7 +202,7 @@ client-setup.sh  [one-time, runs on laptop]
   |-- (dns) generates: dnsmasq/dnsmasq.conf  (AdGuard server line for HOME_DOMAIN, no ipsets)
   |-- (dns) starts: dnsmasq/docker-compose.yml
   |-- (dns) modifies: host DNS via detect_dns_backend() → DNSIP_LOOP
-  |-- (proxy|both) optionally installs: proxy-primer.service for boot auto-start
+  |-- (proxy|both, or --install-units) installs: proxy-primer + proxy-watch units (@REPO_DIR@ → clone path)
   |-- (proxy|both) optionally runs: proxy-on.sh
 
 Dante (remote server)
@@ -237,22 +237,14 @@ After priming, entry counts for all sets are printed. If the first ipset is stil
 
 **Sequence**: remove iptables rules (all 3 groups) → restore baseline firewall → **restore host DNS** (via saved backend) → **destroy all 6 proxy ipsets** → stop redsocks (dnsmasq left running)
 
-### Auto-start on boot
+### Auto-start on boot + auto-recovery
 ```bash
-sudo cp ~/routekeeper/proxy-primer.service /etc/systemd/system/
-sudo systemctl daemon-reload
-sudo systemctl enable proxy-primer.service
-```
-System unit, `User=root`, `HOME=/home/infectious` (same as `proxy-watch.service`); `client-setup.sh` installs it the same way. Edit `HOME=`/`ExecStart=`/`ExecStop=` if the username or clone path differs.
-
-### Auto-recovery after WireGuard / network outages
-```bash
-sudo cp ~/routekeeper/proxy-watch.service /etc/systemd/system/
-sudo systemctl daemon-reload
-sudo systemctl enable --now proxy-watch.service
+scripts/client-setup.sh --install-units   # renders both unit templates into /etc/systemd/system, enables them
 sudo journalctl -u proxy-watch -f
-sudo ~/routekeeper/scripts/proxy-watch.sh --once   # manual check + repair
+sudo scripts/proxy-watch.sh --once        # manual check + repair
 ```
+Units are templates: `@REPO_DIR@` is replaced with the clone path at install time. **Never hardcode a username or home directory** in units or scripts — scripts derive `REPO_DIR` from their own location and keep state in `$REPO_DIR/.state`.
+
 Full-outage behavior is unchanged: steered TCP is still redirected to redsocks and fails while Dante is unreachable (no leak of the real IP). The watcher repairs local drift; it does not fail open.
 
 ## Quirks and Assumptions
@@ -271,9 +263,9 @@ Full-outage behavior is unchanged: steered TCP is still redirected to redsocks a
 
 7. **Baseline firewall snapshots are write-once**: Saved on first `proxy-on.sh` run. To update after changing your normal firewall, manually re-save:
    ```bash
-   sudo iptables-save  > ~/.proxy-firewall-baseline/iptables.v4
-   sudo ip6tables-save > ~/.proxy-firewall-baseline/ip6tables.v6
-   sudo ipset save     > ~/.proxy-firewall-baseline/ipset.save
+   sudo iptables-save  > $BASELINE_DIR/iptables.v4
+   sudo ip6tables-save > $BASELINE_DIR/ip6tables.v6
+   sudo ipset save     > $BASELINE_DIR/ipset.save
    ```
 
 8. **dnsmasq force-recreates on every proxy-on**: The container is always recreated (`--force-recreate`) to ensure it loads the freshly generated `ipsets.conf`. This adds ~2 seconds to startup.

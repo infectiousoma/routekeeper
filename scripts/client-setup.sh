@@ -6,6 +6,7 @@ set -Eeuo pipefail
 
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 DNSMASQ_DIR="${DNSMASQ_DIR:-$REPO_DIR/dnsmasq}"
+BASELINE_DIR="${BASELINE_DIR:-$REPO_DIR/.state}"
 
 if [[ ! -f "$REPO_DIR/config.env" ]]; then
   printf '[err] config.env not found. Create it first:\n  cp %s/config.env.example %s/config.env\n' \
@@ -18,13 +19,15 @@ source "$REPO_DIR/config.env"
 say(){ printf '%s\n' "$*"; }
 
 usage(){
-  say "Usage: $0 [--mode dns|proxy|both]"
+  say "Usage: $0 [--mode dns|proxy|both] | --install-units"
   say ""
   say "  dns    Start local dnsmasq forwarding HOME_DOMAIN to AdGuard."
   say "         No proxy. All traffic goes via local ISP."
   say "  proxy  Configure SOCKS5 proxy steering (existing behaviour)."
   say "         Use proxy-on.sh / proxy-off.sh to toggle at runtime."
   say "  both   DNS forwarding + proxy steering. proxy-on.sh manages runtime toggle."
+  say ""
+  say "  --install-units  Only (re)install proxy-primer + proxy-watch systemd units."
   say ""
   say "Defaults to DEPLOY_MODE from config.env (currently: ${DEPLOY_MODE:-proxy})"
   exit 1
@@ -34,12 +37,13 @@ MODE="${DEPLOY_MODE:-proxy}"
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --mode) MODE="$2"; shift 2 ;;
+    --install-units) MODE="install-units"; shift ;;
     -h|--help) usage ;;
     *) say "[err] Unknown arg: $1"; usage ;;
   esac
 done
 
-[[ "$MODE" =~ ^(dns|proxy|both)$ ]] || { say "[err] --mode must be dns, proxy, or both"; usage; }
+[[ "$MODE" =~ ^(dns|proxy|both|install-units)$ ]] || { say "[err] --mode must be dns, proxy, or both"; usage; }
 
 # --- helpers ---
 
@@ -206,23 +210,29 @@ set_iface_dns(){
   say "[ok] DNS on $IFACE → $DNSIP_LOOP (via $backend)"
 }
 
-install_systemd_service(){
-  local svc_src="$REPO_DIR/proxy-primer.service"
-  local svc_dst="/etc/systemd/system/proxy-primer.service"
-
-  if [[ ! -f "$svc_src" ]]; then
-    say "[warn] proxy-primer.service not found in repo root — skipping systemd install"
-    return
+# install_unit NAME — render NAME.service from its repo template into /etc/systemd/system
+install_unit(){
+  local name="$1" src="$REPO_DIR/$1.service"
+  if [[ ! -f "$src" ]]; then
+    say "[warn] $name.service not found in repo root — skipping"
+    return 1
   fi
+  # System unit (runs as root): the scripts need root, and a user unit can't answer a sudo prompt.
+  # The template carries @REPO_DIR@; the scripts locate config + state from their own path.
+  sed "s|@REPO_DIR@|$REPO_DIR|g" "$src" | sudo tee "/etc/systemd/system/$name.service" >/dev/null
+}
 
-  # System unit (runs as root): the scripts need root, and a user unit can't answer a sudo prompt
-  # The shipped unit hardcodes /home/infectious/routekeeper; rewrite to this clone + user home
-  sed -e "s|/home/infectious/routekeeper|$REPO_DIR|g" \
-      -e "s|^Environment=HOME=.*|Environment=HOME=$HOME|" \
-      "$svc_src" | sudo tee "$svc_dst" >/dev/null
+install_systemd_service(){
+  install_unit proxy-primer || return 0
+  install_unit proxy-watch  || true
   sudo systemctl daemon-reload
   sudo systemctl enable proxy-primer.service
   say "[ok] proxy-primer.service installed and enabled for boot auto-start"
+  if [[ -f /etc/systemd/system/proxy-watch.service ]]; then
+    sudo systemctl enable proxy-watch.service
+    sudo systemctl restart proxy-watch.service
+    say "[ok] proxy-watch.service installed, enabled and (re)started"
+  fi
 }
 
 prompt_yn(){
@@ -301,4 +311,5 @@ case "$MODE" in
   dns)   configure_dns ;;
   proxy) configure_proxy ;;
   both)  configure_both ;;
+  install-units) install_systemd_service ;;
 esac

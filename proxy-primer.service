@@ -1,6 +1,6 @@
 # System-level unit: the scripts need root (iptables, ipset, docker, resolvectl),
-# and a user unit cannot prompt for a sudo password. HOME is set so BASELINE_DIR
-# (~/.proxy-firewall-baseline) resolves to the same directory as your manual runs.
+# and a user unit cannot prompt for a sudo password. Template: client-setup.sh
+# installs it with @REPO_DIR@ replaced by the clone's actual location.
 [Unit]
 Description=Enable US proxy (Netflix, OpenAI, Xfinity traffic steering)
 After=network-online.target docker.service
@@ -10,9 +10,8 @@ Wants=network-online.target
 Type=oneshot
 RemainAfterExit=yes
 User=root
-Environment=HOME=/home/infectious
-ExecStart=/home/infectious/routekeeper/scripts/proxy-on.sh
-ExecStop=/home/infectious/routekeeper/scripts/proxy-off.sh
+ExecStart=@REPO_DIR@/scripts/proxy-on.sh
+ExecStop=@REPO_DIR@/scripts/proxy-off.sh
 
 [Install]
 WantedBy=multi-user.target

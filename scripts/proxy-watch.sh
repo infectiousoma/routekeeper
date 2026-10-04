@@ -11,8 +11,9 @@
 set -Eeuo pipefail
 
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-# systemd system units may not set HOME, and config.env expands it under set -u
-: "${HOME:=$(getent passwd "$(id -u)" | cut -d: -f6)}"; export HOME
+# Runtime state (firewall baseline, enabled marker, lock) lives in the repo, not
+# in any user's home, so manual runs and root systemd units share one directory
+BASELINE_DIR="${BASELINE_DIR:-$REPO_DIR/.state}"
 # shellcheck source=../config.env
 source "$REPO_DIR/config.env"
 

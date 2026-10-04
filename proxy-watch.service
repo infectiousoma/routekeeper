@@ -1,6 +1,6 @@
 # System-level unit: the scripts need root (iptables, ipset, docker, resolvectl),
-# and a user unit cannot prompt for a sudo password. HOME is set so BASELINE_DIR
-# (~/.proxy-firewall-baseline) resolves to the same directory as your manual runs.
+# and a user unit cannot prompt for a sudo password. Template: client-setup.sh
+# installs it with @REPO_DIR@ replaced by the clone's actual location.
 [Unit]
 Description=Re-establish proxy steering after WireGuard/network outages
 After=network-online.target docker.service proxy-primer.service
@@ -9,8 +9,7 @@ Wants=network-online.target
 [Service]
 Type=simple
 User=root
-Environment=HOME=/home/infectious
-ExecStart=/home/infectious/routekeeper/scripts/proxy-watch.sh
+ExecStart=@REPO_DIR@/scripts/proxy-watch.sh
 Restart=on-failure
 RestartSec=10
 

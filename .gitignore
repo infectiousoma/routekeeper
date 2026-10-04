@@ -10,3 +10,6 @@ redsocks/redsocks.conf
 .DS_Store
 *.swp
 *~
+
+# Runtime state written by proxy-on.sh (firewall baseline, enabled marker)
+.state/
