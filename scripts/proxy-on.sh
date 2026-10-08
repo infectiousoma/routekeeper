@@ -272,6 +272,10 @@ save_baseline_once(){
 # ----------------- bring-up sequence -----------------
 save_baseline_once
 echo "$ROUTING_MODE" > "$BASELINE_DIR/routing.mode"
+# Marker = "user wants the proxy on" (read by proxy-watch.sh, removed by proxy-off.sh).
+# Written before bring-up so a failed attempt (e.g. boot before WiFi is up, so
+# priming finds no network) is retried by the watcher instead of silently dropped.
+touch "$BASELINE_DIR/enabled"
 
 # Clean stale nft rules referencing old ipset names (selective mode only)
 if [[ "$ROUTING_MODE" == "selective" ]]; then
@@ -328,7 +332,6 @@ if [[ "$ROUTING_MODE" != "gateway" ]]; then
 fi
 
 install_rules
-touch "$BASELINE_DIR/enabled"   # marker read by proxy-watch.sh; removed by proxy-off.sh
 
 # Status output
 case "$ROUTING_MODE" in
