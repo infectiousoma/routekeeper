@@ -20,6 +20,9 @@ source "$REPO_DIR/config.env"
 WATCH_INTERVAL="${WATCH_INTERVAL:-5}"                   # seconds between Dante probes
 WATCH_FAIL_THRESHOLD="${WATCH_FAIL_THRESHOLD:-3}"       # consecutive failed probes = down
 WATCH_RECONCILE_EVERY="${WATCH_RECONCILE_EVERY:-30}"    # drift check period while up
+WATCH_TUNNEL_KICK="${WATCH_TUNNEL_KICK:-}"              # command to unstick the tunnel while down (empty = off)
+WATCH_KICK_EVERY="${WATCH_KICK_EVERY:-60}"              # seconds between kicks while down
+WATCH_NET_PROBE="${WATCH_NET_PROBE:-1.1.1.1:443}"       # host:port proving the internet itself is up
 
 ONCE=0
 case "${1:-}" in
@@ -38,7 +41,9 @@ all_suffixes(){
   done
 }
 
-dante_up(){ timeout 3 bash -c 'exec 3<>"/dev/tcp/$0/$1"' "$DANTE_IP" "$DANTE_PORT" 2>/dev/null; }
+tcp_up(){ timeout 3 bash -c 'exec 3<>"/dev/tcp/$0/$1"' "$1" "$2" 2>/dev/null; }
+dante_up(){ tcp_up "$DANTE_IP" "$DANTE_PORT"; }
+net_up(){ tcp_up "${WATCH_NET_PROBE%:*}" "${WATCH_NET_PROBE##*:}"; }
 container_up(){ [[ "$(docker inspect -f '{{.State.Running}}' "$1" 2>/dev/null)" == true ]]; }
 listening(){ ss -ln"$1"H | awk -v a="$2" '$4==a{f=1} END{exit !f}'; }   # listening t|u addr:port
 
@@ -87,6 +92,17 @@ find_problem(){
   return 1
 }
 
+# Internet up but Dante down usually means the tunnel is wedged, not the network:
+# WireGuard keeps one source port forever, so a stale NAT mapping left by an
+# outage (router/CGNAT) blackholes replies until the port changes. WATCH_TUNNEL_KICK
+# is the site-specific fix, e.g. `wg set wg0 listen-port 0` (new random port).
+kick_tunnel(){
+  [[ -n "$WATCH_TUNNEL_KICK" && -f "$BASELINE_DIR/enabled" ]] || return 0
+  net_up || { log "internet down too ($WATCH_NET_PROBE); not kicking tunnel"; return 0; }
+  log "internet up but Dante down; kicking tunnel: $WATCH_TUNNEL_KICK"
+  timeout 30 bash -c "$WATCH_TUNNEL_KICK" || log "tunnel kick failed (rc=$?)"
+}
+
 reconcile(){
   if [[ ! -f "$BASELINE_DIR/enabled" ]]; then
     if [[ $ONCE == 1 ]]; then log "proxy not enabled (run proxy-on.sh first)"; fi
@@ -111,7 +127,7 @@ trap 'exit 0' TERM INT
 [[ -f "$BASELINE_DIR/enabled" ]] || log "proxy not enabled yet; idle until proxy-on.sh runs"
 log "watching $DANTE_IP:$DANTE_PORT every ${WATCH_INTERVAL}s"
 
-state=up fails=0 last=0
+state=up fails=0 last=0 last_kick=0
 while :; do
   printf -v now '%(%s)T' -1
   if dante_up; then
@@ -126,7 +142,11 @@ while :; do
     fi
   elif [[ $state == up ]] && (( ++fails >= WATCH_FAIL_THRESHOLD )); then
     log "Dante unreachable after $fails probes; waiting for recovery"
-    state=down
+    state=down last_kick=$now
+    kick_tunnel
+  elif [[ $state == down ]] && (( now - last_kick >= WATCH_KICK_EVERY )); then
+    last_kick=$now
+    kick_tunnel
   fi
   sleep "$WATCH_INTERVAL" & wait $!
 done

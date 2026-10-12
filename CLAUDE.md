@@ -71,6 +71,7 @@ All runtime-configurable values are in **`config.env`** (copied from `config.env
 | `ADGUARD_PORT` | `53` | AdGuard DNS port |
 | `HOME_DOMAIN` | `arpa.home` | Local domain suffix AdGuard is authoritative for (e.g. `*.arpa.home → Traefik`) |
 | `WATCH_INTERVAL` / `WATCH_FAIL_THRESHOLD` / `WATCH_RECONCILE_EVERY` | `5` / `3` / `30` | `proxy-watch.sh`: probe period (s), consecutive failed probes = down, drift-check period while up (s) |
+| `WATCH_TUNNEL_KICK` / `WATCH_KICK_EVERY` / `WATCH_NET_PROBE` | _(empty)_ / `60` / `1.1.1.1:443` | `proxy-watch.sh`: command that unwedges the tunnel (e.g. `wg set wg0 listen-port 0`), run while Dante is down but `WATCH_NET_PROBE` answers; repeat period (s) |
 | `DEPLOY_MODE` | `proxy` | Default mode for setup scripts: `dns`, `proxy`, or `both` |
 
 ## AdGuard DNS upstream via AdGuardDNSCLI (optional)
@@ -185,6 +186,7 @@ proxy-watch.sh  [long-running, proxy-watch.service; or --once]
   |-- on recovery + every WATCH_RECONCILE_EVERY s: find_problem() checks dnsmasq, redsocks,
   |     ipsets + REDIRECT rules (selective) | PROXY_REDIRECT jump (transparent) | wg0 route (gateway),
   |     and $IFACE DNS
+  |-- while down + WATCH_NET_PROBE reachable: runs WATCH_TUNNEL_KICK (at threshold, then every WATCH_KICK_EVERY s)
   |-- on drift: runs proxy-on.sh --if-enabled --routing <mode from $BASELINE_DIR/routing.mode>
   |-- idle while $BASELINE_DIR/enabled marker is absent
 

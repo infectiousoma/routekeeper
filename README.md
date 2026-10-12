@@ -315,7 +315,9 @@ systemctl --user disable --now proxy-watch.service
 rm ~/.config/systemd/user/proxy-watch.service
 ```
 
-Tunables (`WATCH_INTERVAL`, `WATCH_FAIL_THRESHOLD`, `WATCH_RECONCILE_EVERY`) are in `config.env.example`.
+**Wedged tunnel.** After an internet outage, WireGuard can stay dead even once the network is back: it keeps the same UDP source port forever, and a stale NAT mapping (home router or carrier NAT) can drop the server's handshake replies indefinitely. Set `WATCH_TUNNEL_KICK` to a command that moves WireGuard to a new port, e.g. `wg set wg0 listen-port 0`. While Dante is down, the watcher checks `WATCH_NET_PROBE` (default `1.1.1.1:443`); if the internet is up, it runs the kick, then repeats every `WATCH_KICK_EVERY` seconds until Dante answers.
+
+Tunables (`WATCH_INTERVAL`, `WATCH_FAIL_THRESHOLD`, `WATCH_RECONCILE_EVERY`, `WATCH_TUNNEL_KICK`, `WATCH_KICK_EVERY`, `WATCH_NET_PROBE`) are in `config.env.example`.
 
 ---
 
