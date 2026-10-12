@@ -92,6 +92,9 @@ generate_dnsmasq_conf(){
     if [[ -n "${LAN_DNS:-}" ]]; then
       printf 'server=/%s\n' "$LAN_DNS"
     fi
+    # Upstream blocklists (AdGuard) answer blocked names with 0.0.0.0. Turn
+    # those into NXDOMAIN so dnsmasq never adds 0.0.0.0 to a steering ipset.
+    printf 'bogus-nxdomain=0.0.0.0\n'
     printf 'bind-interfaces\n'
     printf 'listen-address=%s,%s\n' "$DNSIP_LOOP" "$DNSIP_BRIDGE"
     printf 'cache-size=1000\n'
