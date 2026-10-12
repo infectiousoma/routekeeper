@@ -26,18 +26,18 @@ Three modes are supported. Choose one based on what you need:
 
 ```bash
 # 1. Clone the repo
-git clone <repo-url> ~/proxy
-cd ~/proxy
+git clone <repo-url> proxy   # any location works
+cd proxy      # commands below run from the repo root
 
 # 2. Create your config
 cp config.env.example config.env
 # Edit config.env — set DANTE_IP / ADGUARD_IP, IFACE, DEPLOY_MODE, and your DOMAINS_*
 
 # 3. Run server setup on your home server (once)
-~/proxy/scripts/server-setup.sh --mode dns   # or proxy or both
+scripts/server-setup.sh --mode dns   # or proxy or both
 
 # 4. Run client setup on your laptop (once)
-~/proxy/scripts/client-setup.sh --mode dns   # or proxy or both
+scripts/client-setup.sh --mode dns   # or proxy or both
 ```
 
 ### Manual setup (proxy mode only, existing behaviour)
@@ -45,7 +45,7 @@ cp config.env.example config.env
 ```bash
 # Update dante/sockd.conf on your remote server with your WireGuard IP, WAN interface, subnet
 # Then enable:
-~/proxy/scripts/proxy-on.sh
+scripts/proxy-on.sh
 ```
 
 ---
@@ -54,13 +54,13 @@ cp config.env.example config.env
 
 ```bash
 # Enable
-~/proxy/scripts/proxy-on.sh
+scripts/proxy-on.sh
 
 # Status
-~/proxy/scripts/proxy-status.sh
+scripts/proxy-status.sh
 
 # Disable
-~/proxy/scripts/proxy-off.sh
+scripts/proxy-off.sh
 ```
 
 After `proxy-off.sh`: dnsmasq stays running so DNS continues to work. Only the iptables rules, ipsets, and redsocks are torn down.
@@ -69,7 +69,7 @@ After `proxy-off.sh`: dnsmasq stays running so DNS continues to work. Only the i
 
 ## Configuration
 
-All runtime values are in **`~/proxy/config.env`** (copied from `config.env.example`). Key values:
+All runtime values are in **`config.env`** in the repo root (copied from `config.env.example`). Key values:
 
 | Setting | Purpose |
 |---|---|
@@ -135,7 +135,7 @@ apps → dnsmasq (ipset tagging) → AdGuardDNSCLI (127.0.0.153:53) → AdGuard 
    ```
    With a public fallback, DNS keeps working if the daemon dies — but those queries leak unfiltered. Set `DNS_FALLBACK=127.0.0.153` instead to hard-fail.
 
-6. Re-run `~/proxy/scripts/proxy-on.sh` to regenerate `dnsmasq.conf`. Lookups should now appear under your device in the AdGuard DNS dashboard.
+6. Re-run `scripts/proxy-on.sh` to regenerate `dnsmasq.conf`. Lookups should now appear under your device in the AdGuard DNS dashboard.
 
 Notes: `LAN_DNS` still routes your home domain wherever you point it — only the default upstream changes. dnsmasq's cache sits in front of the daemon, which also keeps you further under the plan's monthly query cap.
 
@@ -225,7 +225,7 @@ docker logs --tail=100 proxy-dnsmasq
 
 Check generated ipset rules:
 ```bash
-cat ~/proxy/dnsmasq/dnsmasq.d/ipsets.conf
+cat dnsmasq/dnsmasq.d/ipsets.conf
 ```
 
 **2. Still seeing home IP for steered services**

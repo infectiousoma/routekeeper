@@ -63,6 +63,8 @@ Override per-run: `proxy-on.sh --routing transparent`
 
 ## Deployment Styles
 
+All commands below run from the repo root, wherever you cloned it.
+
 ### Style 1 — DNS only (no proxy)
 
 **Use when**: You want AdGuard ad-blocking and `*.arpa.home` resolution from anywhere, but don't need to route traffic through your US server.
@@ -81,10 +83,10 @@ HOME_DOMAIN=arpa.home
 **Setup**:
 ```bash
 # Server (one-time)
-~/proxy/scripts/server-setup.sh --mode dns
+scripts/server-setup.sh --mode dns
 
 # Laptop (one-time)
-~/proxy/scripts/client-setup.sh --mode dns
+scripts/client-setup.sh --mode dns
 ```
 
 **Result**: All browsing goes over local ISP. DNS resolves via AdGuard (ad-blocked, `*.arpa.home` works). No iptables rules. No redsocks.
@@ -111,10 +113,10 @@ HOME_DOMAIN=arpa.home
 **Setup**:
 ```bash
 # Server (one-time)
-~/proxy/scripts/server-setup.sh --mode both   # starts both AdGuard check + Dante
+scripts/server-setup.sh --mode both   # starts both AdGuard check + Dante
 
 # Laptop (one-time)
-~/proxy/scripts/client-setup.sh --mode dns    # starts dnsmasq only
+scripts/client-setup.sh --mode dns    # starts dnsmasq only
 ```
 
 **Configure browser/app manually**: Set SOCKS5 proxy to `<DANTE_IP>:<DANTE_PORT>` (reachable because WireGuard is always up). No redsocks needed — connect directly to Dante over the tunnel.
@@ -145,17 +147,17 @@ IPSET_V6_NFX=netflix_us6
 **Setup**:
 ```bash
 # Server (one-time)
-~/proxy/scripts/server-setup.sh --mode proxy
+scripts/server-setup.sh --mode proxy
 
 # Laptop (one-time)
-~/proxy/scripts/client-setup.sh --mode proxy
+scripts/client-setup.sh --mode proxy
 ```
 
 **Runtime toggle**:
 ```bash
-~/proxy/scripts/proxy-on.sh       # enable
-~/proxy/scripts/proxy-off.sh      # disable
-~/proxy/scripts/proxy-status.sh   # check
+scripts/proxy-on.sh       # enable
+scripts/proxy-off.sh      # disable
+scripts/proxy-status.sh   # check
 ```
 
 ---
@@ -182,16 +184,16 @@ DOMAINS_NFX="..."
 **Setup**:
 ```bash
 # Server (one-time)
-~/proxy/scripts/server-setup.sh --mode both
+scripts/server-setup.sh --mode both
 
 # Laptop (one-time)
-~/proxy/scripts/client-setup.sh --mode both
+scripts/client-setup.sh --mode both
 ```
 
 **Runtime toggle**:
 ```bash
-~/proxy/scripts/proxy-on.sh    # starts everything: dnsmasq + redsocks + iptables
-~/proxy/scripts/proxy-off.sh   # tears down rules; dnsmasq stays up
+scripts/proxy-on.sh    # starts everything: dnsmasq + redsocks + iptables
+scripts/proxy-off.sh   # tears down rules; dnsmasq stays up
 ```
 
 ---
@@ -211,13 +213,13 @@ TRANSPARENT_EXCLUDE=10.0.0.0/8,172.16.0.0/12,192.168.0.0/16
 
 **Enable**:
 ```bash
-~/proxy/scripts/proxy-on.sh --routing transparent
+scripts/proxy-on.sh --routing transparent
 # or set ROUTING_MODE=transparent in config.env and run proxy-on.sh
 ```
 
 **Disable**:
 ```bash
-~/proxy/scripts/proxy-off.sh   # detects saved mode, cleans up correctly
+scripts/proxy-off.sh   # detects saved mode, cleans up correctly
 ```
 
 **Note**: DNS traffic is UDP (not redirected). Local/private network traffic is excluded. The WireGuard peer IP (`DANTE_IP`) is always excluded to prevent routing loops.
@@ -234,7 +236,7 @@ TRANSPARENT_EXCLUDE=10.0.0.0/8,172.16.0.0/12,192.168.0.0/16
 
 **Server setup** (one-time, requires `WAN_IFACE` in config.env):
 ```bash
-~/proxy/scripts/server-setup.sh --mode proxy --routing gateway
+scripts/server-setup.sh --mode proxy --routing gateway
 ```
 
 This runs on the **server**:
@@ -260,12 +262,12 @@ AllowedIPs = 0.0.0.0/0, ::/0
 
 **Enable**:
 ```bash
-~/proxy/scripts/proxy-on.sh --routing gateway
+scripts/proxy-on.sh --routing gateway
 ```
 
 **Disable**:
 ```bash
-~/proxy/scripts/proxy-off.sh   # removes the default route via wg0
+scripts/proxy-off.sh   # removes the default route via wg0
 ```
 
 ---
@@ -289,14 +291,14 @@ You can override `ROUTING_MODE` for a single session without changing `config.en
 
 ```bash
 # Route everything this session
-~/proxy/scripts/proxy-on.sh --routing transparent
+scripts/proxy-on.sh --routing transparent
 
 # Use gateway mode this session
-~/proxy/scripts/proxy-on.sh --routing gateway
+scripts/proxy-on.sh --routing gateway
 
 # Back to selective
-~/proxy/scripts/proxy-off.sh
-~/proxy/scripts/proxy-on.sh --routing selective
+scripts/proxy-off.sh
+scripts/proxy-on.sh --routing selective
 ```
 
 `proxy-off.sh` always reads the mode that was saved at `proxy-on.sh` time, so teardown is always correct regardless of which flag was used.

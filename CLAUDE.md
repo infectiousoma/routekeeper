@@ -82,7 +82,7 @@ dnsmasq's default upstream can be the local **AdGuardDNSCLI** daemon, which forw
 apps → dnsmasq (ipset tagging) → AdGuardDNSCLI (127.0.0.153:53) → https://d.adguard-dns.com/dns-query/<device_id>
 ```
 
-- Install location (this machine): `/mnt/nvme2/games/backups/Downloads/AdGuardDNSCLI_linux_amd64/AdGuardDNSCLI/`
+- Install location: wherever you unpacked the release (e.g. `<install-dir>/AdGuardDNSCLI/`); the systemd unit points there
 - Systemd unit: `AdGuardDNSCLI.service` (system-level; restart needs sudo)
 - Config: `config.yaml` **next to the binary** — there is no `-c` flag; the binary always reads its own directory
 - No config reload — edits require `sudo systemctl restart AdGuardDNSCLI`
@@ -217,7 +217,7 @@ Dante (remote server)
 
 ### Enable
 ```bash
-~/proxy/scripts/proxy-on.sh
+scripts/proxy-on.sh
 ```
 
 **Sequence**: save firewall baseline → clean stale nft rules → **create ipsets** → **generate dnsmasq/dnsmasq.conf** → **generate dnsmasq/dnsmasq.d/ipsets.conf** → start dnsmasq container → detect DNS backend + set host DNS to `$DNSIP_LOOP` → **prime DNS lookups** → print ipset counts → verify first ipset non-empty → start redsocks container → install iptables rules → Dante connectivity test
@@ -234,7 +234,7 @@ After priming, entry counts for all sets are printed. If the first ipset is stil
 
 ### Disable
 ```bash
-~/proxy/scripts/proxy-off.sh
+scripts/proxy-off.sh
 ```
 
 **Sequence**: remove iptables rules (all 3 groups) → restore baseline firewall → **restore host DNS** (via saved backend) → **destroy all 6 proxy ipsets** → stop redsocks (dnsmasq left running)
@@ -280,6 +280,8 @@ Full-outage behavior is unchanged: steered TCP is still redirected to redsocks a
 
 ## Common Operations
 
+Run from the repo root.
+
 ```bash
 # Verify Dante is reachable
 curl --max-time 5 --socks5 "$DANTE_IP:$DANTE_PORT" https://api.ipify.org
@@ -292,7 +294,7 @@ sudo iptables -t nat -vnL OUTPUT
 sudo ip6tables -vnL OUTPUT
 
 # View generated dnsmasq ipset rules
-cat ~/proxy/dnsmasq/dnsmasq.d/ipsets.conf
+cat dnsmasq/dnsmasq.d/ipsets.conf
 
 # Prime ipsets manually
 dig +short @"$DNSIP_LOOP" A yourservice.example.com
@@ -301,5 +303,5 @@ dig +short @"$DNSIP_LOOP" A yourservice.example.com
 docker logs --tail=100 proxy-dnsmasq
 
 # Restart dnsmasq after config change
-cd ~/proxy/dnsmasq && docker compose up -d --force-recreate
+cd dnsmasq && docker compose up -d --force-recreate
 ```
