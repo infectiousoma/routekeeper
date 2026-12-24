@@ -48,7 +48,7 @@ All runtime-configurable values are in **`config.env`** (copied from `config.env
 | `REDPORT` | `12345` | redsocks local listen port; also in redsocks.conf |
 | `DNSIP_LOOP` | `127.100.53.53` | dnsmasq loopback address (written into generated dnsmasq.conf) |
 | `DNSIP_BRIDGE` | `172.17.0.1` | Docker bridge IP dnsmasq also listens on (written into generated dnsmasq.conf) |
-| `LAN_DNS` | _(empty)_ | Optional: route a local domain to a LAN DNS server (format: `domain/ip`) |
+| `LAN_DNS` | _(empty)_ | Optional: route local domains to the home DNS server (format: `domain[/domain...]/ip`, e.g. `home.arpa/int.porchlink.dev/10.0.2.7`) |
 | `DNS_UPSTREAM` | `9.9.9.9` | Primary upstream DNS dnsmasq forwards to (written into generated dnsmasq.conf). Accepts `IP#port`. Currently `127.0.0.153` = local AdGuardDNSCLI daemon (see below) |
 | `DNS_FALLBACK` | `149.112.112.112` | Fallback upstream DNS (written into generated dnsmasq.conf). A public IP here keeps DNS alive if the primary dies, but those queries bypass AdGuard filtering |
 | `IFACE` | _(your value)_ | WiFi interface name |
