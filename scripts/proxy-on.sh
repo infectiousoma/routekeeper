@@ -126,9 +126,22 @@ set_iface_dns(){
     nmcli)
       local conn
       conn=$(nmcli -g GENERAL.CONNECTION device show "$IFACE" 2>/dev/null)
+      local cur_dns prev_conn
+      cur_dns=$(nmcli -g ipv4.dns con show "$conn" 2>/dev/null || true)
+      prev_conn=$(cat "$BASELINE_DIR/dns.nmcli.conn" 2>/dev/null || true)
+      if [[ ",$cur_dns," == *",$DNSIP_LOOP,"* ]]; then
+        # Already pointed at dnsmasq (re-run without proxy-off, e.g. watcher repair):
+        # don't save our own setting as the original. Keep the saved originals for
+        # this connection; without them, restore to automatic (DHCP) DNS.
+        if [[ "$prev_conn" != "$conn" || ! -f "$BASELINE_DIR/dns.nmcli.old-dns" ]]; then
+          printf '\n'  > "$BASELINE_DIR/dns.nmcli.old-dns"
+          printf 'no\n' > "$BASELINE_DIR/dns.nmcli.old-ignore"
+        fi
+      else
+        printf '%s\n' "$cur_dns" > "$BASELINE_DIR/dns.nmcli.old-dns"
+        nmcli -g ipv4.ignore-auto-dns con show "$conn" 2>/dev/null > "$BASELINE_DIR/dns.nmcli.old-ignore" || true
+      fi
       echo "$conn" > "$BASELINE_DIR/dns.nmcli.conn"
-      nmcli -g ipv4.dns con show "$conn" 2>/dev/null > "$BASELINE_DIR/dns.nmcli.old-dns" || true
-      nmcli -g ipv4.ignore-auto-dns con show "$conn" 2>/dev/null > "$BASELINE_DIR/dns.nmcli.old-ignore" || true
       sudo nmcli con mod "$conn" ipv4.dns "$DNSIP_LOOP" ipv4.ignore-auto-dns yes
       sudo nmcli con up "$conn"
       wait_for "nmcli shows $DNSIP_LOOP" bash -lc "nmcli -g ipv4.dns con show '$conn' | grep -qF '$DNSIP_LOOP'"
