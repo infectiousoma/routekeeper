@@ -203,8 +203,12 @@ set_iface_dns(){
       sudo nmcli con up "$conn"
       ;;
     resolv.conf)
-      cp /etc/resolv.conf "$BASELINE_DIR/resolv.conf.bak" 2>/dev/null || true
-      { printf 'nameserver %s\n' "$DNSIP_LOOP"; cat /etc/resolv.conf; } | sudo tee /etc/resolv.conf > /dev/null
+      # Strip our own line first: re-runs (watcher repair, on without off) must not
+      # stack duplicates or save an already-modified file as the baseline.
+      local clean
+      clean=$(grep -vxF "nameserver $DNSIP_LOOP" /etc/resolv.conf || true)
+      printf '%s\n' "$clean" > "$BASELINE_DIR/resolv.conf.bak"
+      { printf 'nameserver %s\n' "$DNSIP_LOOP"; printf '%s\n' "$clean"; } | sudo tee /etc/resolv.conf > /dev/null
       ;;
   esac
   say "[ok] DNS on $IFACE → $DNSIP_LOOP (via $backend)"
